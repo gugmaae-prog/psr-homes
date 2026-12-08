@@ -634,8 +634,22 @@ function SignIn({ onAuthenticated }: { onAuthenticated: (user: AgentUser) => voi
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [masked, setMasked] = useState("");
+  const [emailRecoveryAvailable, setEmailRecoveryAvailable] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api<{ emailPasswordRecovery?: boolean }>("/api/agent/auth/capabilities", {
+      signal: controller.signal,
+      credentials: "omit",
+    }).then((capabilities) => {
+      if (!controller.signal.aborted) setEmailRecoveryAvailable(capabilities.emailPasswordRecovery === true);
+    }).catch(() => {
+      // Backends without this endpoint use administrator-issued temporary PINs.
+    });
+    return () => controller.abort();
+  }, []);
 
   async function login(event: FormEvent) {
     event.preventDefault();
@@ -700,15 +714,20 @@ function SignIn({ onAuthenticated }: { onAuthenticated: (user: AgentUser) => voi
       <p className="kicker">PSR team access</p>
       <h1>{mode === "login" ? <>Your private<br /><em>advisory desk.</em></> : mode === "setup-email" ? <>Create your<br /><em>secure access.</em></> : <>Check your<br /><em>staff inbox.</em></>}</h1>
       <p>{mode === "login"
-        ? "Sign in with your PSR username and password to access research, proposals, sales offers and project comparisons."
+        ? "Enter your full PSR staff email and your password or six-digit temporary PIN."
         : mode === "setup-email"
           ? "Use your company email to create a first password or securely replace a forgotten one."
           : `A six-digit password verification code was sent to ${masked}.`}</p>
       {mode === "login" ? <form onSubmit={login}>
-        <label><span>Username or staff email</span><input value={username} onChange={(event) => setUsername(event.target.value)} placeholder="name or company email" autoComplete="username" required /></label>
-        <label><span>Password</span><input type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Your private password" autoComplete="current-password" required /></label>
+        <label><span>Staff email</span><input value={username} onChange={(event) => setUsername(event.target.value)} placeholder="name@psrhomes.ae" autoComplete="username" autoCapitalize="none" spellCheck={false} required /></label>
+        <label><span>Password or temporary PIN</span><input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required /></label>
         <button disabled={busy}>{busy ? "Signing in" : "Enter workspace"}</button>
-        <button type="button" className="agent-text-button" onClick={() => { setMode("setup-email"); setError(""); }}>First sign-in or forgot password?</button>
+        <details>
+          <summary>First sign-in or forgot password?</summary>
+          <p>On your first sign-in, enter the temporary PIN your PSR administrator gave you. You’ll then choose your own password.</p>
+          <p>If you forgot your password, your PIN expired, or you can’t open your staff inbox, ask your PSR administrator for a new PIN. You can use it here without accessing your email.</p>
+          {emailRecoveryAvailable && <button type="button" className="agent-text-button" onClick={() => { setEmail(username.includes("@") ? username : ""); setMode("setup-email"); setError(""); }}>Get a code by email</button>}
+        </details>
       </form> : mode === "setup-email" ? <form onSubmit={requestPasswordCode}>
         <label><span>Staff email</span><input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@company-domain" autoComplete="email" required /></label>
         <button disabled={busy}>{busy ? "Sending verification" : "Send verification code"}</button>
