@@ -3247,8 +3247,18 @@ function InboxPanel({ user }: { user: AgentUser }) {
     setAttachments(next);
   }
 
-  return <section className="agent-workspace-page inbox-workspace">
-    <header className="agent-page-heading"><div><span>Company communications</span><h1>Inbox</h1><p>Private email for {user.name}, kept beside your CRM and client documents.</p></div></header>
+  const mailView = viewMode === "compose" ? "compose" : selected ? "detail" : "list";
+  const folderLabel = folder === "all" ? "All mail" : folder[0].toUpperCase() + folder.slice(1);
+  const folderIcons: Record<InboxFolder, string> = {
+    inbox: "M3 12 6 4h12l3 8v7H3z M3 12h5l2 3h4l2-3h5",
+    drafts: "M5 3h9l5 5v13H5z M14 3v6h5 M8 13h8 M8 17h6",
+    sent: "M3 11 21 3l-7 18-3-8z M11 13 21 3",
+    archive: "M4 8h16v13H4z M3 3h18v5H3z M9 12h6",
+    all: "M3 6h18v14H3z M3 6l9 7 9-7",
+  };
+
+  return <section className="agent-workspace-page inbox-workspace" data-mail-view={mailView}>
+    <header className="agent-page-heading inbox-mail-heading"><div><span>PSR Homes · Mail</span><h1>Mail</h1><p>{user.email}</p></div></header>
     <div className="inbox-activation" data-tour="inbox-status">
       <div className={activation === "active" ? "is-active" : "is-pending"}><span aria-hidden="true" /><strong>Receive {activation === "active" ? "active" : "pending"}</strong>{activation === "active" ? <small>{receiveAddress}</small> : null}</div>
       <div className={sendingActivation === "active" ? "is-active" : "is-pending"}><span aria-hidden="true" /><strong>Send {sendingActivation === "active" ? "active" : "pending"}</strong></div>
@@ -3256,24 +3266,26 @@ function InboxPanel({ user }: { user: AgentUser }) {
     </div>
     {error ? <p className="agent-form-error" role="alert">{error}</p> : null}
     {notice ? <p className="agent-form-success" role="status">{notice}</p> : null}
+    {mailView !== "list" ? <button type="button" className="inbox-mobile-back" onClick={() => { setSelected(null); setViewMode("reading"); }}><span aria-hidden="true">‹</span> {folderLabel}</button> : null}
     <div className="inbox-layout">
       <nav className="inbox-folder-rail" aria-label="Mailbox folders">
-        <button type="button" className="inbox-new-message agent-primary-action" onClick={beginMessage}>New email</button>
+        <span className="inbox-mailboxes-label">Mailboxes</span>
+        <button type="button" className="inbox-new-message agent-primary-action" onClick={beginMessage}><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M13 5H5v15h15v-8M10 14l2-.5L21 4l-2-2-9 9z"/></svg><span>Compose</span></button>
         {([
           ["inbox", "Inbox", counts.unread],
           ["drafts", "Drafts", counts.drafts],
           ["sent", "Sent", counts.sent],
           ["archive", "Archive", counts.archive],
           ["all", "All mail", counts.all],
-        ] as Array<[InboxFolder, string, number]>).map(([id, label, count]) => <button type="button" key={id} className={folder === id ? "is-active" : ""} onClick={() => chooseFolder(id)}><span>{label}</span>{count ? <b>{count}</b> : null}</button>)}
+        ] as Array<[InboxFolder, string, number]>).map(([id, label, count]) => <button type="button" key={id} className={folder === id ? "is-active" : ""} aria-current={folder === id ? "page" : undefined} onClick={() => chooseFolder(id)}><span className="inbox-folder-name"><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={folderIcons[id]}/></svg>{label}</span>{count ? <b>{count}</b> : null}</button>)}
         <small>{user.email}</small>
       </nav>
       <section className="inbox-list" data-tour="inbox-list">
         <header className="inbox-toolbar"><label><span className="sr-only">Search mail</span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search mail" /></label><button type="button" onClick={() => void loadMessages(folder, search)} disabled={loading}>Refresh</button></header>
-        <div className="inbox-list-title"><strong>{folder === "all" ? "All mail" : folder[0].toUpperCase() + folder.slice(1)}</strong><span>{messages.length} shown</span></div>
+        <div className="inbox-list-title"><strong>{folderLabel}</strong><span>{folder === "inbox" ? `${counts.unread} unread · ` : ""}{messages.length} shown</span></div>
         <div className="inbox-message-list">
-          {loading ? <p className="inbox-empty">Loading messages…</p> : messages.length ? messages.map((message) => <button type="button" key={message.id} className={selected?.id === message.id ? "is-selected" : ""} data-unread={message.status === "unread" ? "" : undefined} onClick={() => void openMessage(message.id)}>
-            <span className="inbox-row-top"><strong>{message.direction === "outbound" ? message.recipients[0] || "Draft" : message.sender}</strong><time>{new Date(message.updatedAt || message.receivedAt).toLocaleDateString("en-AE", { day: "2-digit", month: "short" })}</time></span>
+          {loading ? <p className="inbox-empty">Loading messages…</p> : messages.length ? messages.map((message) => <button type="button" key={message.id} className={selected?.id === message.id ? "is-selected" : ""} data-unread={message.status === "unread" ? "" : undefined} aria-current={selected?.id === message.id ? "true" : undefined} onClick={() => void openMessage(message.id)}>
+            <span className="inbox-row-top"><span className="inbox-unread-dot" aria-hidden="true"/><strong>{message.direction === "outbound" ? message.recipients[0] || "Draft" : message.sender}</strong><time>{new Date(message.updatedAt || message.receivedAt).toLocaleDateString("en-AE", { day: "2-digit", month: "short" })}</time></span>
             <span className="inbox-row-subject">{message.subject}</span>
             <span className="inbox-row-preview">{message.preview || "No message preview"}</span>
             <small>{message.status}</small>
@@ -3281,7 +3293,7 @@ function InboxPanel({ user }: { user: AgentUser }) {
         </div>
       </section>
       {viewMode === "compose" ? <form className="inbox-compose" onSubmit={saveDraft} data-tour="inbox-compose">
-        <header><div><span>New message</span><small>{canSend ? `Sending as ${user.email}` : "Private draft"}</small></div><button type="button" onClick={() => setViewMode("reading")} aria-label="Close composer">×</button></header>
+        <header><div><span>New Message</span><small>{canSend ? `From ${user.email}` : "Private draft"}</small></div><button type="button" onClick={() => setViewMode("reading")} aria-label="Close composer">Cancel</button></header>
         <label><span>To</span><input type="email" value={draft.to} onChange={(event) => setDraft((current) => ({ ...current, to: event.target.value }))} required placeholder="client@example.com" /></label>
         <label><span>Subject</span><input value={draft.subject} onChange={(event) => setDraft((current) => ({ ...current, subject: event.target.value }))} maxLength={200} placeholder="Property follow-up" /></label>
         <div className="inbox-attachment-control">
@@ -3315,7 +3327,7 @@ function InboxPanel({ user }: { user: AgentUser }) {
           <time>{new Date(selected.receivedAt).toLocaleString("en-AE", { dateStyle: "medium", timeStyle: "short" })}</time>
           <p className="inbox-message-body">{selected.body || "No plain-text message body is available."}</p>
           {selected.attachments.length ? <div className="inbox-attachments"><strong>Attachments</strong>{selected.attachments.map((attachment) => <a className="inbox-attachment-card" key={attachment.id} href={withBasePath(`/api/agent/inbox/attachments/${attachment.id}`)}><span aria-hidden="true">{inboxFileKind(attachment.filename, attachment.mime_type)}</span><span><b>{attachment.filename}</b><small>{attachment.mime_type || "Attachment"}</small></span><span>{inboxFileSize(attachment.size_bytes)}<small>Download</small></span></a>)}</div> : null}
-        </article> : <div className="inbox-empty-state"><strong>Select a message</strong><p>Read and reply without exposing another advisor’s records.</p><button type="button" className="agent-secondary-action" onClick={beginMessage}>Write a new email</button></div>}
+        </article> : <div className="inbox-empty-state"><svg aria-hidden="true" viewBox="0 0 48 48" width="56" height="56" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="6" y="11" width="36" height="26" rx="5"/><path d="m7 13 17 14 17-14"/></svg><strong>No message selected</strong><p>Choose an email to read it or compose a new one.</p><button type="button" className="agent-secondary-action" onClick={beginMessage}>Write a new email</button></div>}
       </section>}
     </div>
   </section>;
