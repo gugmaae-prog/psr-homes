@@ -3453,6 +3453,9 @@ export async function handleAgentRequest(request: Request, env: AgentEnv): Promi
   const path = appPath(url.pathname);
   if (!path.startsWith("/api/agent")) return null;
   try {
+    if (path === "/api/agent/auth/capabilities" && request.method === "GET") {
+      return json({ emailPasswordRecovery: Boolean(env.EMAIL) });
+    }
     if (path === "/api/agent/auth/request" && request.method === "POST") return await requestOtp(request, env);
     if (path === "/api/agent/auth/verify" && request.method === "POST") return await verifyOtp(request, env);
     if (path === "/api/agent/auth/login" && request.method === "POST") return await passwordLogin(request, env);
