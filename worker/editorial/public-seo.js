@@ -1,5 +1,5 @@
 export default (()=>{
-const ROOT="https://psrhomes.ae", RELEASE="2026-12-12.3";
+const ROOT="https://psrhomes.ae", RELEASE="2026-12-12.4";
 const h=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const decode=x=>String(x??"").replace(/&(?:amp|lt|gt|quot|apos|#39|#x27|nbsp|#160);/gi,m=>({"&amp;":"&","&lt;":"<","&gt;":">","&quot;":'"',"&apos;":"'","&#39;":"'","&#x27;":"'","&nbsp;":" ","&#160;":" "}[m.toLowerCase()]||m)).replace(/&#(\d+);/g,(_,n)=>String.fromCodePoint(Math.min(1114111,Number(n))));
 const clean=x=>decode(String(x||"").replace(/<[^>]*>/g," ")).replace(/\s+/g," ").trim();
@@ -47,21 +47,26 @@ const parsed=new URL(request.url);
 if([...parsed.searchParams.keys()].some(k=>!/^utm_|^(gclid|fbclid|msclkid)$/i.test(k)))return response;
 const originals=schemaNodes(html),article=originals.find(o=>types(o,"Article")||types(o,"NewsArticle")||types(o,"BlogPosting"));
 const oldTitle=clean([...metadataHtml.matchAll(/<title\b[^>]*>([\s\S]*?)<\/title>/gi)].at(-1)?.[1]),h1=clean(metadataHtml.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1]);
-const name=info.name||article?.headline||h1||oldTitle.replace(/\s*\|\s*PSR(?: Homes)?$/i,"")||info.slug?.replace(/-/g," ");
-const title=info.title||(article?.headline?article.headline+" | PSR Homes":oldTitle)||name+" | PSR Homes";
-const desc=info.description||article?.description||readMeta(metadataHtml,"description")||clean(metadataHtml.match(/<main\b[^>]*>[\s\S]*?<p\b[^>]*>([\s\S]*?)<\/p>/i)?.[1]).slice(0,160);
+let latest=null;
+if(info.p.startsWith("/projects/latest/")&&info.slug){
+try{const feed=await env.PUBLISHER.fetch(ROOT+"/api/project-updates?slug="+encodeURIComponent(info.slug),{headers:{accept:"application/json"}});if(feed.ok){const data=await feed.json();const p=data?.project;if(p&&p.slug===info.slug&&typeof p.title==="string"&&p.title.trim()&&typeof p.summary==="string")latest=p}}catch(e){console.error("latest_project_metadata",info.slug,String(e))}
+if(!latest)return response;
+}
+const name=latest?.title||info.name||article?.headline||h1||oldTitle.replace(/\s*\|\s*PSR(?: Homes)?$/i,"")||info.slug?.replace(/-/g," ");
+const title=latest?`${latest.title}${latest.emirate?" in "+latest.emirate:""}${latest.developer?" by "+latest.developer:""} | PSR Homes`:info.title||(article?.headline?article.headline+" | PSR Homes":oldTitle)||name+" | PSR Homes";
+const desc=latest?clean(latest.summary).slice(0,300):info.description||article?.description||readMeta(metadataHtml,"description")||clean(metadataHtml.match(/<main\b[^>]*>[\s\S]*?<p\b[^>]*>([\s\S]*?)<\/p>/i)?.[1]).slice(0,160);
 if(!name||!desc)return response;
 const expected=ROOT+(info.p==="/" ? "/" : info.p);
 const possible=(metadataHtml.match(/<link\b[^>]*>/gi)||[]).filter(t=>attr(t,"rel").toLowerCase()==="canonical").map(t=>abs(attr(t,"href"))).filter(Boolean);
 const preferred=possible.find(x=>x.replace(/\/$/,"")===expected.replace(/\/$/,""));
 const alternate=possible.filter(x=>x.replace(/\/$/,"")!==ROOT).at(-1);
-const canonical=preferred||alternate||expected;
+const canonical=latest?expected:preferred||alternate||expected;
 if(canonical.replace(/\/$/,"")!==expected.replace(/\/$/,""))return response;
 const manifest=info.family==="insights"&&info.slug?await lookupMedia(env,info.slug):null;
 const breadcrumb=originals.find(o=>types(o,"BreadcrumbList"));
-const region=pickRegion(manifest,info, title+" "+desc);
+const region=latest&&emirates.includes(latest.emirate)?latest.emirate:pickRegion(manifest,info, title+" "+desc);
 const webpageId=canonical+"#webpage";
-const articleImage=manifest?ROOT+"/insights/initiatives/"+info.slug+"-v1.webp":abs(typeof article?.image==="string"?article.image:Array.isArray(article?.image)?article.image[0]:article?.image?.url)||abs(readMeta(metadataHtml,"og:image"));
+const articleImage=latest?abs(latest.image):manifest?ROOT+"/insights/initiatives/"+info.slug+"-v1.webp":abs(typeof article?.image==="string"?article.image:Array.isArray(article?.image)?article.image[0]:article?.image?.url)||abs(readMeta(metadataHtml,"og:image"));
 const socialImage=manifest?.kind==="editorial-cover"?fallbackRaster:articleImage||fallbackRaster;
 const graph=[];
 const pageType=info.type||"WebPage";
