@@ -1,0 +1,40 @@
+{
+  "name": "psr-public-content-seo",
+  "main": "worker/editorial/public-seo.js",
+  "compatibility_date": "2026-08-20",
+  "workers_dev": true,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "psr-editorial",
+      "database_id": "b812b166-0d7c-4349-8d89-5de2035d029c"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "MEDIA",
+      "bucket_name": "psr-editorial-media"
+    }
+  ],
+  "services": [
+    {
+      "binding": "PUBLIC",
+      "service": "psr-media-edge"
+    },
+    {
+      "binding": "PRESENTATION",
+      "service": "psr-jumanah-presentation-edge"
+    },
+    {
+      "binding": "SERVICES",
+      "service": "psr-services-edge"
+    },
+    {
+      "binding": "ADVISORS",
+      "service": "psr-advisor-kunal"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+}
