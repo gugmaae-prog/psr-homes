@@ -32,6 +32,10 @@
     {
       "binding": "ADVISORS",
       "service": "psr-advisor-kunal"
+    },
+    {
+      "binding": "PUBLISHER",
+      "service": "espacios-project-publisher"
     }
   ],
   "observability": {
