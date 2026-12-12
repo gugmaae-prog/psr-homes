@@ -1,9 +1,9 @@
 export default (()=>{
-const ROOT="https://psrhomes.ae", RELEASE="2026-12-12.2";
+const ROOT="https://psrhomes.ae", RELEASE="2026-12-12.3";
 const h=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const decode=x=>String(x??"").replace(/&(?:amp|lt|gt|quot|apos|#39|#x27|nbsp|#160);/gi,m=>({"&amp;":"&","&lt;":"<","&gt;":">","&quot;":'"',"&apos;":"'","&#39;":"'","&#x27;":"'","&nbsp;":" ","&#160;":" "}[m.toLowerCase()]||m)).replace(/&#(\d+);/g,(_,n)=>String.fromCodePoint(Math.min(1114111,Number(n))));
 const clean=x=>decode(String(x||"").replace(/<[^>]*>/g," ")).replace(/\s+/g," ").trim();
-const abs=x=>{try{const u=new URL(x,ROOT);return u.protocol==="https:"?u.href:""}catch{return ""}};
+const abs=x=>{if(!x||typeof x!=="string")return "";try{const u=new URL(x,ROOT);return u.protocol==="https:"?u.href:""}catch{return ""}};
 const attr=(tag,key)=>{const match=tag.match(new RegExp("(?:^|\\s)"+key+"\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')","i"));return decode(match?.[1]??match?.[2]??"")};
 const pages={
 "/":{title:"Dubai & UAE Real Estate Investment Advisory | PSR Homes",description:"Explore Dubai and UAE property investment, off-plan projects, developers, communities and evidence-led market research with PSR Homes Real Estate.",type:"WebPage",name:"PSR Homes"},
@@ -24,8 +24,8 @@ const pages={
 };
 const families={insights:{label:"Market insights",type:"WebPage"},projects:{label:"Property projects",type:"WebPage"},developers:{label:"Property developers",type:"WebPage"},communities:{label:"Property communities",type:"WebPage"},emirate:{label:"UAE Market Atlas",type:"WebPage"},properties:{label:"Property listings",type:"WebPage"},advisors:{label:"Real estate advisors",type:"ProfilePage"}};
 const emirates=["United Arab Emirates","Ras Al Khaimah","Umm Al Quwain","Abu Dhabi","Dubai","Sharjah","Ajman","Fujairah"];
-function infoPath(path){const p=path.replace(/\/+$/,"")||"/";if(pages[p])return {p,...pages[p]};const m=p.match(/^\/(insights|projects|developers|communities|emirate|properties|advisors)\/([a-z0-9-]{1,220})$/);if(!m)return null;return {p,family:m[1],slug:m[2],type:families[m[1]].type}}
-function extractMeta(head,key){const tags=head.match(/<meta\b[^>]*>/gi)||[];return tags.find(t=>attr(t,"name").toLowerCase()===key||attr(t,"property").toLowerCase()===key);}
+function infoPath(path){const p=path.replace(/\/+$/,"")||"/";if(pages[p])return {p,...pages[p]};const m=p.match(/^\/(insights|projects|developers|communities|emirate|properties|advisors)\/([a-z0-9-]{1,220})$/);if(!m){const q=p.match(/^\/projects\/latest\/([a-z0-9-]{1,220})$/);return q?{p,family:"projects",slug:q[1],type:"WebPage"}:null}return {p,family:m[1],slug:m[2],type:families[m[1]].type}}
+function extractMeta(head,key){const tags=head.match(/<meta\b[^>]*>/gi)||[];return tags.filter(t=>attr(t,"name").toLowerCase()===key||attr(t,"property").toLowerCase()===key).at(-1);}
 function readMeta(head,key){return attr(extractMeta(head,key)||"","content")}
 function schemaNodes(html){const nodes=[];for(const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)){if(!/application\/ld\+json/i.test(m[1]))continue;try{const v=JSON.parse(m[2]);const x=Array.isArray(v)?v:v["@graph"]||[v];nodes.push(...x.filter(a=>a&&typeof a==="object"))}catch{}}return nodes}
 const types=(node,t)=>Array.isArray(node?.["@type"])?node["@type"].includes(t):node?.["@type"]===t;
@@ -40,23 +40,28 @@ async function optimize(request,response,env,info,preview){const ct=response.hea
 const html=await response.clone().text();if(html.length>4500000)return response;
 const head=html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1]||"";
 if(!head)return response;
-const robots=readMeta(head,"robots"),noindex=/noindex/i.test(robots)||/noindex/i.test(response.headers.get("x-robots-tag")||"");
+const metadataHtml=html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,"").replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi,"");
+const robots=readMeta(metadataHtml,"robots"),noindex=(metadataHtml.match(/<meta\b[^>]*>/gi)||[]).some(t=>attr(t,"name").toLowerCase()==="robots"&&/noindex/i.test(attr(t,"content")))||/noindex/i.test(response.headers.get("x-robots-tag")||"");
 if(noindex)return response;
-const oldTitle=clean(head.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1]),h1=clean(html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1]);
-const name=info.name||h1||oldTitle.replace(/\s*\|\s*PSR(?: Homes)?$/i,"")||info.slug?.replace(/-/g," ");
-const title=info.title||oldTitle||name+" | PSR Homes";
-const desc=info.description||readMeta(head,"description")||clean(html.match(/<main\b[^>]*>[\s\S]*?<p\b[^>]*>([\s\S]*?)<\/p>/i)?.[1]).slice(0,160);
-if(!name||!desc)return response;
-const canonicalTag=(head.match(/<link\b[^>]*>/gi)||[]).find(t=>attr(t,"rel").toLowerCase()==="canonical");
-const canonical=abs(attr(canonicalTag||"","href"))||ROOT+info.p;
-if(!canonical.startsWith(ROOT))return response;
 const parsed=new URL(request.url);
-const manifest=info.family==="insights"&&info.slug?await lookupMedia(env,info.slug):null;
+if([...parsed.searchParams.keys()].some(k=>!/^utm_|^(gclid|fbclid|msclkid)$/i.test(k)))return response;
 const originals=schemaNodes(html),article=originals.find(o=>types(o,"Article")||types(o,"NewsArticle")||types(o,"BlogPosting"));
+const oldTitle=clean([...metadataHtml.matchAll(/<title\b[^>]*>([\s\S]*?)<\/title>/gi)].at(-1)?.[1]),h1=clean(metadataHtml.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1]);
+const name=info.name||article?.headline||h1||oldTitle.replace(/\s*\|\s*PSR(?: Homes)?$/i,"")||info.slug?.replace(/-/g," ");
+const title=info.title||(article?.headline?article.headline+" | PSR Homes":oldTitle)||name+" | PSR Homes";
+const desc=info.description||article?.description||readMeta(metadataHtml,"description")||clean(metadataHtml.match(/<main\b[^>]*>[\s\S]*?<p\b[^>]*>([\s\S]*?)<\/p>/i)?.[1]).slice(0,160);
+if(!name||!desc)return response;
+const expected=ROOT+(info.p==="/" ? "/" : info.p);
+const possible=(metadataHtml.match(/<link\b[^>]*>/gi)||[]).filter(t=>attr(t,"rel").toLowerCase()==="canonical").map(t=>abs(attr(t,"href"))).filter(Boolean);
+const preferred=possible.find(x=>x.replace(/\/$/,"")===expected.replace(/\/$/,""));
+const alternate=possible.filter(x=>x.replace(/\/$/,"")!==ROOT).at(-1);
+const canonical=preferred||alternate||expected;
+if(canonical.replace(/\/$/,"")!==expected.replace(/\/$/,""))return response;
+const manifest=info.family==="insights"&&info.slug?await lookupMedia(env,info.slug):null;
 const breadcrumb=originals.find(o=>types(o,"BreadcrumbList"));
 const region=pickRegion(manifest,info, title+" "+desc);
 const webpageId=canonical+"#webpage";
-const articleImage=manifest?ROOT+"/insights/initiatives/"+info.slug+"-v1.webp":abs(readMeta(head,"og:image"));
+const articleImage=manifest?ROOT+"/insights/initiatives/"+info.slug+"-v1.webp":abs(typeof article?.image==="string"?article.image:Array.isArray(article?.image)?article.image[0]:article?.image?.url)||abs(readMeta(metadataHtml,"og:image"));
 const socialImage=manifest?.kind==="editorial-cover"?fallbackRaster:articleImage||fallbackRaster;
 const graph=[];
 const pageType=info.type||"WebPage";
@@ -65,16 +70,16 @@ if(info.p!=="/"){const bcId=breadcrumb?.["@id"]||canonical+"#breadcrumbs";node.b
 graph.unshift(node);
 if(article){graph.push({"@type":"Article","@id":article["@id"]||canonical+"#article",headline:article.headline||h1||name,description:article.description||desc,mainEntityOfPage:{"@id":webpageId},inLanguage:"en-AE",spatialCoverage:{"@type":"Place",name:region},...(articleImage?{image:{"@type":"ImageObject",url:articleImage,caption:manifest?("PSR Intelligence editorial cover for "+manifest.name+". Not an official rendering."):name}}:{}),...(Array.isArray(article.citation)?{citation:article.citation}:{}),...(article.datePublished?{datePublished:article.datePublished}:{}),...(article.dateModified?{dateModified:article.dateModified}:{}),...(article.author?{author:article.author}:{}),...(article.publisher?{publisher:article.publisher}:{})})}
 const rewriter=new HTMLRewriter();
-const setOrAdd=(key,value,property=false)=>{if(!value)return;const tag=extractMeta(head,key);if(tag)rewriter.on("meta["+ (property?"property":"name") +'="'+key+'"]',{element(el){el.setAttribute("content",value)}});else append.push('<meta '+(property?"property":"name")+'="'+h(key)+'" content="'+h(value)+'">')};
 const append=[];
-if(oldTitle)rewriter.on("head > title",{element(el){el.setInnerContent(title)}});else append.push("<title>"+h(title)+"</title>");
+const setOrAdd=(key,value,property=false)=>{if(!value)return;rewriter.on('meta[name="'+key+'"],meta[property="'+key+'"]',{element(el){el.remove()}});append.push('<meta '+(property?"property":"name")+'="'+h(key)+'" content="'+h(value)+'">')};
+rewriter.on("head > title",{element(el){el.remove()}});append.push("<title>"+h(title)+"</title>");
 setOrAdd("description",desc);
 setOrAdd("og:title",title,true);setOrAdd("og:description",desc,true);setOrAdd("og:url",canonical,true);setOrAdd("og:type",article?"article":"website",true);setOrAdd("og:locale","en_AE",true);setOrAdd("og:site_name","PSR Homes",true);setOrAdd("og:image",socialImage,true);setOrAdd("og:image:alt",manifest?.kind==="editorial-cover"?"PSR UAE market research editorial photograph":manifest?("PSR editorial illustration of "+manifest.name+"; not an official rendering"):name,true);
 setOrAdd("twitter:card","summary_large_image");setOrAdd("twitter:title",title);setOrAdd("twitter:description",desc);setOrAdd("twitter:image",socialImage);
 setOrAdd("geo.region","AE");setOrAdd("geo.placename",region);
-if(!canonicalTag)append.push('<link rel="canonical" href="'+h(canonical)+'">');
-if(!robots)setOrAdd("robots",preview?"noindex,nofollow":"index,follow,max-image-preview:large");
-else if(preview)setOrAdd("robots","noindex,nofollow");
+rewriter.on('link[rel="canonical"]',{element(el){el.remove()}});
+append.push('<link rel="canonical" href="'+h(canonical)+'">');
+setOrAdd("robots",preview?"noindex,nofollow":robots||"index,follow,max-image-preview:large");
 append.push('<script type="application/ld+json">'+JSON.stringify({"@context":"https://schema.org","@graph":graph}).replace(/</g,"\\u003c")+"</script>");
 rewriter.on("head",{element(el){el.append(append.join(""),{html:true})}});
 rewriter.on('img[src^="/insights/initiatives/"]',{element(el){const alt=el.getAttribute("alt")||"";const name=alt.replace(/^PSR Homes editorial visualization of /,"");el.setAttribute("alt",name?"PSR Intelligence editorial cover: "+name+" (not an official project rendering)":"PSR Intelligence research cover");if(!el.hasAttribute("decoding"))el.setAttribute("decoding","async");}});
